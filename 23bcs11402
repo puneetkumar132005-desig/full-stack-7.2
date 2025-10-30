@@ -1,0 +1,159 @@
+8.3
+// =======================================================
+// FullStack 8.3 — E-Commerce Catalog with Nested Documents
+// Node.js + Express + Mongoose
+// =======================================================
+
+const express = require("express");
+const mongoose = require("mongoose");
+const bodyParser = require("body-parser");
+
+const app = express();
+app.use(bodyParser.json());
+
+// --------------------------------------------
+// 1️⃣ Connect to MongoDB
+// --------------------------------------------
+mongoose.connect("mongodb://localhost:27017/ecommerceCatalog", {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+})
+.then(() => console.log("✅ Connected to MongoDB"))
+.catch(err => console.error("❌ MongoDB connection failed:", err));
+
+// --------------------------------------------
+// 2️⃣ Define Schema with Nested Structure
+// --------------------------------------------
+
+// Product Schema (embedded)
+const productSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  price: { type: Number, required: true },
+  brand: String,
+  stock: { type: Number, default: 0 },
+});
+
+// Category Schema (contains nested array of products)
+const categorySchema = new mongoose.Schema({
+  categoryName: { type: String, required: true },
+  description: String,
+  products: [productSchema],
+});
+
+// Model
+const Category = mongoose.model("Category", categorySchema);
+
+// --------------------------------------------
+// 3️⃣ CRUD Routes
+// --------------------------------------------
+
+// ➕ CREATE a new category with products
+app.post("/categories", async (req, res) => {
+  try {
+    const category = new Category(req.body);
+    await category.save();
+    res.status(201).json({ message: "Category created successfully", category });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 📜 READ all categories
+app.get("/categories", async (req, res) => {
+  try {
+    const categories = await Category.find();
+    res.json(categories);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 🔍 READ category by ID
+app.get("/categories/:id", async (req, res) => {
+  try {
+    const category = await Category.findById(req.params.id);
+    if (!category) return res.status(404).json({ message: "Category not found" });
+    res.json(category);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ✏ UPDATE category or its description
+app.put("/categories/:id", async (req, res) => {
+  try {
+    const updated = await Category.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!updated) return res.status(404).json({ message: "Category not found" });
+    res.json({ message: "Category updated successfully", category: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ➕ ADD product to a category
+app.post("/categories/:id/products", async (req, res) => {
+  try {
+    const category = await Category.findById(req.params.id);
+    if (!category) return res.status(404).json({ message: "Category not found" });
+
+    category.products.push(req.body);
+    await category.save();
+    res.json({ message: "Product added successfully", category });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ✏ UPDATE product details inside category
+app.put("/categories/:categoryId/products/:productId", async (req, res) => {
+  try {
+    const category = await Category.findById(req.params.categoryId);
+    if (!category) return res.status(404).json({ message: "Category not found" });
+
+    const product = category.products.id(req.params.productId);
+    if (!product) return res.status(404).json({ message: "Product not found" });
+
+    Object.assign(product, req.body);
+    await category.save();
+    res.json({ message: "Product updated successfully", category });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ❌ DELETE product from category
+app.delete("/categories/:categoryId/products/:productId", async (req, res) => {
+  try {
+    const category = await Category.findById(req.params.categoryId);
+    if (!category) return res.status(404).json({ message: "Category not found" });
+
+    category.products = category.products.filter(
+      (p) => p._id.toString() !== req.params.productId
+    );
+
+    await category.save();
+    res.json({ message: "Product deleted successfully", category });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ❌ DELETE category
+app.delete("/categories/:id", async (req, res) => {
+  try {
+    const deleted = await Category.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: "Category not found" });
+    res.json({ message: "Category deleted successfully" });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --------------------------------------------
+// 4️⃣ Start the Server
+// --------------------------------------------
+const PORT = 4000;
+app.listen(PORT, () => console.log(🚀 Server running at http://localhost:${PORT}));
